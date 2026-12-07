@@ -1,0 +1,13 @@
+{
+  "run_time_taipei": "2026-12-08T00:37:59.033747+08:00",
+  "universe_listed": 1098,
+  "universe_otc": 900,
+  "universe_total": 1998,
+  "joined_quote_rows": 1947,
+  "quote_coverage_pct": 97.45,
+  "first_screen_rows": 20,
+  "technical_history_rows": 20,
+  "strict_pass_rows": 0,
+  "strict_pass_reason": "目前 EPS 四季、法人5/10日、融資5日及零股量未全部完成來源核對；不把缺值當通過。",
+  "api_errors": []
+}
