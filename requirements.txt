@@ -1,0 +1,5 @@
+requests>=2.31
+pandas>=2.1
+numpy>=1.26
+yfinance>=0.2.50
+lxml>=5.0
