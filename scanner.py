@@ -143,20 +143,45 @@ def yahoo_history(code, market):
 
 def technical(df, current):
     c = df["close"].astype(float)
-    h = df["high"].astype(float); l = df["low"].astype(float)
-    ma20 = c.tail(20).mean() if len(c)>=20 else None
-    ma60 = c.tail(60).mean() if len(c)>=60 else None
-    ma240 = c.tail(240).mean() if len(c)>=240 else None
-    prev_low = l.tail(5).min()
-    tr = pd.concat([(h-l), (h-c.shift()).abs(), (l-c.shift()).abs()], axis=1).max(axis=1)
-    atr14 = tr.tail(14).mean() if len(tr)>=14 else None
-    recent5 = c.tail(5)
-    no_new_low = len(recent5)>=5 and recent5.iloc[-1] >= recent5.min()
-    below20 = ((ma20-current)/ma20*100) if ma20 else None
-    return {"ma20":ma20,"ma60":ma60,"ma240":ma240,"atr14":atr14,
-            "recent5_low":float(prev_low),"below_ma20_pct":below20,
-            "no_new_low_5d":bool(no_new_low)}
+    h = df["high"].astype(float)
+    l = df["low"].astype(float)
 
+    ma20 = c.tail(20).mean() if len(c) >= 20 else None
+    ma60 = c.tail(60).mean() if len(c) >= 60 else None
+    ma240 = c.tail(240).mean() if len(c) >= 240 else None
+
+    if len(df) >= 6:
+        previous5_low = float(l.iloc[-6:-1].min())
+        today_low = float(l.iloc[-1])
+        no_new_low = today_low >= previous5_low
+    else:
+        previous5_low = None
+        no_new_low = None
+
+    prev_close = c.shift(1)
+    tr = pd.concat([
+        h - l,
+        (h - prev_close).abs(),
+        (l - prev_close).abs()
+    ], axis=1).max(axis=1)
+
+    atr14 = tr.tail(14).mean() if len(tr) >= 14 else None
+
+    below20 = (
+        (ma20 - current) / ma20 * 100
+        if ma20 is not None and ma20 > 0
+        else None
+    )
+
+    return {
+        "ma20": ma20,
+        "ma60": ma60,
+        "ma240": ma240,
+        "atr14": atr14,
+        "recent5_low": previous5_low,
+        "below_ma20_pct": below20,
+        "no_new_low_5d": no_new_low
+    }
 def main():
     errors=[]
     # Official public endpoints (no API key)
