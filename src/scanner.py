@@ -102,3 +102,95 @@ def fetch_tpex_quotes():
             "trade_value": safe_float(item.get("TransactionAmount")),
         })
     return pd.DataFrame(rows)
+def fetch_history(symbol):
+    url = YAHOO_CHART.format(symbol=quote(symbol))
+    raw = get_json(url)
+    result = raw.get("chart", {}).get("result")
+    if not result:
+        return pd.DataFrame()
+
+    meta = result[0].get("meta", {})
+    timestamps = result[0].get("timestamp", [])
+    quote = result[0].get("indicators", {}).get("quote", [{}])[0]
+    close = quote.get("close", [])
+    high = quote.get("high", [])
+    low = quote.get("low", [])
+    volume = quote.get("volume", [])
+        rows = []
+    for i, timestamp in enumerate(timestamps):
+        if i >= len(close) or close[i] is None:
+            continue
+        rows.append({
+            "date": datetime.fromtimestamp(timestamp).date(),
+            "close": safe_float(close[i]),
+            "high": safe_float(high[i]) if i < len(high) else np.nan,
+            "low": safe_float(low[i]) if i < len(low) else np.nan,
+            "volume": safe_float(volume[i]) if i < len(volume) else np.nan,
+        })
+
+    frame = pd.DataFrame(rows)
+    if frame.empty:
+        return frame
+
+    frame["sma20"] = frame["close"].rolling(20).mean()
+    frame["sma60"] = frame["close"].rolling(60).mean()
+    frame["sma120"] = frame["close"].rolling(120).mean()
+    delta = frame["close"].diff()
+    gain = delta.clip(lower=0)
+    loss = -delta.clip(upper=0)
+    avg_gain = gain.rolling(14).mean()
+    avg_loss = loss.rolling(14).mean()
+    rs = avg_gain / avg_loss.replace(0, np.nan)
+    frame["rsi14"] = 100 - (100 / (1 + rs))
+
+    ema12 = frame["close"].ewm(span=12, adjust=False).mean()
+    ema26 = frame["close"].ewm(span=26, adjust=False).mean()
+    frame["macd"] = ema12 - ema26
+    frame["signal"] = frame["macd"].ewm(span=9, adjust=False).mean()
+    frame["hist"] = frame["macd"] - frame["signal"]
+
+    rolling_mean = frame["close"].rolling(20).mean()
+    rolling_std = frame["close"].rolling(20).std()
+    frame["bb_upper"] = rolling_mean + 2 * rolling_std
+    frame["bb_lower"] = rolling_mean - 2 * rolling_std
+
+    return frame
+def add_technical_signals(frame):
+    if frame.empty:
+        return frame
+
+    frame["trend_up"] = (
+        frame["close"] > frame["sma20"]
+    ) & (
+        frame["sma20"] > frame["sma60"]
+    )
+
+    frame["volume_surge"] = (
+        frame["volume"]
+        > frame["volume"].rolling(20).mean() * 1.5
+    )
+
+    frame["breakout"] = (
+        frame["close"]
+        >= frame["close"].rolling(20).max().shift(1)
+    )
+
+    frame["macd_cross_up"] = (
+        (frame["macd"] > frame["signal"])
+        & (frame["macd"].shift(1) <= frame["signal"].shift(1))
+    )
+
+    frame["bb_squeeze"] = (
+        (frame["bb_upper"] - frame["bb_lower"])
+        < (
+            (frame["bb_upper"] - frame["bb_lower"]).rolling(20).mean()
+            * 0.8
+        )
+    )
+
+    frame["pullback_to_ma20"] = (
+        (frame["low"] <= frame["sma20"] * 1.02)
+        & (frame["close"] > frame["sma20"])
+    )
+
+    return frame
