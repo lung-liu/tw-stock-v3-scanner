@@ -83,19 +83,49 @@ def parse_universe(rows, market):
 def parse_quotes(rows, market):
     out = {}
     for r in rows:
-        code = normalize_code(first(r, ["Code","SecuritiesCompanyCode","股票代號","代號","公司代號"]))
-        if not code: continue
-        close = num(first(r, ["ClosingPrice","Close","收盤價","收盤"]))
-        high = num(first(r, ["HighestPrice","High","最高價","最高"]))
-        low = num(first(r, ["LowestPrice","Low","最低價","最低"]))
-        opn = num(first(r, ["OpeningPrice","Open","開盤價","開盤"]))
-        vol = num(first(r, ["TradeVolume","成交股數","成交量","Volume"]))
-        value = num(first(r, ["TradeValue","成交金額","成交值"]))
-        name = first(r, ["Name","公司名稱","名稱"])
+        code = normalize_code(first(r, [
+            "Code", "SecuritiesCompanyCode", "股票代號",
+            "代號", "公司代號", "證券代號"
+        ]))
+        if not code:
+            continue
+
+        close = num(first(r, [
+            "ClosingPrice", "Close", "收盤價", "收盤"
+        ]))
+        high = num(first(r, [
+            "HighestPrice", "High", "最高價", "最高"
+        ]))
+        low = num(first(r, [
+            "LowestPrice", "Low", "最低價", "最低"
+        ]))
+        opn = num(first(r, [
+            "OpeningPrice", "Open", "開盤價", "開盤"
+        ]))
+        vol = num(first(r, [
+            "TradeVolume", "TradingShares", "成交股數",
+            "成交股數(股)", "成交量", "Volume"
+        ]))
+        value = num(first(r, [
+            "TradeValue", "TransactionAmount",
+            "成交金額(元)", "成交金額", "成交值"
+        ]))
+        name = first(r, [
+            "Name", "CompanyName", "公司名稱", "名稱"
+        ])
+
         if close and close > 0:
-            out[code] = {"code":code,"name":str(name or code),"market":market,
-                         "close":close,"open":opn,"high":high,"low":low,
-                         "volume":vol,"trade_value":value}
+            out[code] = {
+                "code": code,
+                "name": str(name or code),
+                "market": market,
+                "close": close,
+                "open": opn,
+                "high": high,
+                "low": low,
+                "volume": vol,
+                "trade_value": value
+            }
     return out
 
 def parse_valuation(rows):
