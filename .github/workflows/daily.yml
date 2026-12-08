@@ -1,34 +1,50 @@
-
-name: 台股 V3.0 每日掃描
+name: 台股 V4.0 每日掃描
 
 on:
-  workflow_dispatch:
   schedule:
-    # 週一至週五 18:45 台灣時間 = 10:45 UTC
     - cron: "45 10 * * 1-5"
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: tw-stock-v4-scanner
+  cancel-in-progress: false
+
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 25
+
     steps:
-      - name: 下載專案
+      - name: Checkout repository
         uses: actions/checkout@v4
-      - name: 設定 Python
+
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: 安裝套件
-        run: pip install requests pandas numpy yfinance lxml
-      - name: 執行全市場掃描
-        run: python scanner.py
-      - name: 儲存報告
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Taiwan stock V4.0 scanner
+        env:
+          TZ: Asia/Taipei
+        run: |
+          python src/scanner.py
+
+      - name: Commit daily reports
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add reports/
-          git diff --cached --quiet || git commit -m "daily scan $(date -u +'%Y-%m-%d')"
-          git push
+          if git diff --staged --quiet; then
+            echo "No report changes to commit."
+          else
+            git commit -m "Daily TW stock scan report $(date -u +'%Y-%m-%d')"
+            git push
+          fi
