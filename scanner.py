@@ -101,11 +101,27 @@ def parse_quotes(rows, market):
 def parse_valuation(rows):
     out = {}
     for r in rows:
-        code = normalize_code(first(r, ["Code","公司代號","證券代號","代號"]))
-        if not code: continue
-        pe = num(first(r, ["PEratio","PERatio","本益比","益本比"]))
-        dy = num(first(r, ["DividendYield","殖利率","現金殖利率"]))
-        out[code] = {"pe":pe,"dividend_yield":dy}
+        code = normalize_code(first(r, [
+            "Code", "公司代號", "證券代號", "代號",
+            "SecuritiesCompanyCode"
+        ]))
+        if not code:
+            continue
+
+        pe = num(first(r, [
+            "PEratio", "PERatio", "本益比", "益本比",
+            "PriceEarningRatio"
+        ]))
+
+        dy = num(first(r, [
+            "DividendYield", "殖利率", "現金殖利率",
+            "YieldRatio"
+        ]))
+
+        out[code] = {
+            "pe": pe,
+            "dividend_yield": dy
+        }
     return out
 
 def parse_revenue(rows):
