@@ -250,7 +250,7 @@ def main():
     revs=parse_revenue(tw_rev); revs.update(parse_revenue(tp_rev))
 
     # Prefer actual quote names; universe is the authoritative ordinary-company master.
-        rows=[]
+    rows=[]
     for code, u in universe.items():
         q=quotes.get(code)
         if not q: continue
