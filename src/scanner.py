@@ -196,10 +196,22 @@ def add_technical_signals(frame):
     return frame
 
 
+def load_stock_pool():
+    """Load the user's exact 178-stock watchlist; codes are the unique keys."""
+    path = ROOT / "data" / "stock_pool.csv"
+    pool = pd.read_csv(path, dtype={"code": str})
+    pool["code"] = pool["code"].str.strip().str.zfill(4)
+    pool["name"] = pool["name"].astype(str).str.strip()
+    if len(pool) != 178 or pool["code"].nunique() != 178:
+        raise ValueError(f"股池檔案應為178檔且代碼不可重複；實際 {len(pool)} rows / {pool['code'].nunique()} unique")
+    return pool
+
+
 def build_report():
-    """Run a conservative market snapshot scan and write auditable reports."""
+    """Scan only the user's 178 stocks; missing P v2.0 evidence never passes."""
     errors = []
     frames = []
+    pool = load_stock_pool()
     for label, loader in (("TWSE", fetch_twse_quotes), ("TPEx", fetch_tpex_quotes)):
         try:
             data = loader()
@@ -211,66 +223,96 @@ def build_report():
     if not frames:
         raise RuntimeError("Both exchange quote sources failed: " + " | ".join(errors))
 
-    quotes = pd.concat(frames, ignore_index=True)
-    quotes["code"] = quotes["code"].astype(str).str.zfill(4)
-    quotes["close"] = pd.to_numeric(quotes["close"], errors="coerce")
-    quotes["trade_value"] = pd.to_numeric(quotes["trade_value"], errors="coerce")
-    quotes["volume"] = pd.to_numeric(quotes["volume"], errors="coerce")
-    quotes["data_status"] = "資料不足：尚未整合178檔股池及P v2.0完整籌碼資料"
-    quotes["score"] = np.nan
-    quotes["decision"] = "不列入正式候選"
+    all_quotes = pd.concat(frames, ignore_index=True)
+    all_quotes["code"] = all_quotes["code"].astype(str).str.zfill(4)
+    all_quotes["close"] = pd.to_numeric(all_quotes["close"], errors="coerce")
+    all_quotes["trade_value"] = pd.to_numeric(all_quotes["trade_value"], errors="coerce")
+    all_quotes["volume"] = pd.to_numeric(all_quotes["volume"], errors="coerce")
 
-    # Only label basic quote eligibility; never represent this as the user's full score.
-    eligible = (
-        quotes["close"].between(MIN_PRICE, MAX_PRICE)
-        & (quotes["trade_value"] >= MIN_TRADE_VALUE)
+    quotes = pool.merge(all_quotes, on="code", how="left", suffixes=("_pool", ""))
+    quotes["name"] = quotes["name"].fillna(quotes["name_pool"])
+    quotes["quote_available"] = quotes["close"].notna()
+    quotes["price_range_ok"] = quotes["close"].between(MIN_PRICE, MAX_PRICE)
+    quotes["liquidity_ok"] = quotes["trade_value"] >= 30000000
+    quotes["basic_filter_pass"] = quotes["quote_available"] & quotes["price_range_ok"] & quotes["liquidity_ok"]
+
+    # P v2.0 weights are recorded explicitly. Scores requiring verified fundamentals,
+    # institutional/margin data, market/sector context and execution levels remain NA.
+    # This avoids turning unavailable evidence into a passing score.
+    score_columns = {
+        "market_sector_score_15": np.nan,
+        "fundamentals_drop_reason_score_15": np.nan,
+        "chips_score_20": np.nan,
+        "price_volume_score_25": np.nan,
+        "technical_score_10": np.nan,
+        "risk_reward_execution_score_15": np.nan,
+        "total_score_100": np.nan,
+    }
+    for col, value in score_columns.items():
+        quotes[col] = value
+
+    quotes["hard_veto"] = "未完成：重大利空/財報事件/處置股/指數系統風險/壓力位風報比需核驗"
+    quotes["missing_data"] = (
+        "法人買賣超5/10日、融資融券5日、主力/大戶、EPS近四季、"
+        "基本面下跌原因、產業強弱、事件日曆、壓力位/停損與成本後風報比未完成"
     )
-    quotes.loc[eligible, "data_status"] = "僅通過價格與成交金額初篩；非P v2.0合格"
-    quotes = quotes.sort_values(["trade_value"], ascending=False, na_position="last")
+    quotes["decision"] = "資料不足，不列正式候選"
+    quotes["data_status"] = np.where(
+        quotes["basic_filter_pass"],
+        "僅通過股池行情/價格/流動性初篩，非P v2.0合格",
+        "未通過行情/價格/流動性初篩或報價缺失"
+    )
+    quotes = quotes.sort_values(["basic_filter_pass", "trade_value"], ascending=[False, False], na_position="last")
 
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    csv_path = REPORT_DIR / "market_snapshot.csv"
-    quotes.to_csv(csv_path, index=False, encoding="utf-8-sig")
+    quotes.to_csv(REPORT_DIR / "market_snapshot.csv", index=False, encoding="utf-8-sig")
+    quotes.to_csv(REPORT_DIR / "candidates.csv", index=False, encoding="utf-8-sig")
 
-    summary = [
-        "# 台股市場快照掃描報告",
-        "",
+    quote_count = int(quotes["quote_available"].sum())
+    basic_count = int(quotes["basic_filter_pass"].sum())
+    lines = [
+        "# 台股178檔股池掃描報告（P v2.0資料接線版）", "",
         f"- 執行時間：{datetime.now().isoformat(timespec='seconds')}",
-        f"- 成功取得行情筆數：{len(quotes)}",
-        f"- 價格及成交金額初篩筆數：{int(eligible.sum())}",
-        "- 正式P v2.0候選：0（股池及完整籌碼評分尚未整合，禁止誤報）",
-        "- 本報告不是買進建議。",
-        "",
-        "## 資料來源狀態",
-        *([f"- 錯誤：{e}" for e in errors] if errors else ["- TWSE/TPEx 行情端點均回應成功。"]),
-        "",
-        "## 前20筆成交金額快照",
-        "",
-        "|市場|代碼|名稱|收盤|成交金額|資料狀態|",
-        "|---|---:|---|---:|---:|---|",
+        f"- 股池筆數：{len(pool)}；唯一代碼：{pool['code'].nunique()}",
+        f"- 成功取得報價：{quote_count}/178",
+        f"- 通過價格10–200元及5日成交金額門檻初篩：{basic_count}",
+        "- P v2.0正式評分：暫不產生總分/買進名單；缺少的籌碼、基本面及風報比資料不以猜測補值。",
+        "- P v2.0權重：市場/產業15、基本面與下跌原因15、籌碼20、價量25、技術10、風險報酬與執行15。",
+        "- 流動性門檻採5日均成交金額至少3,000萬元；目前此版本只取得單日成交金額，故只作初篩參考，不視為正式通過。",
+        "- 不輸出買進指令；正式合格數目前為0（資料尚未齊備）。", "",
+        "## 資料來源與限制",
+        "- 即時/最近交易日快照：TWSE OpenAPI、TPEx OpenAPI。",
+        "- 目前程式尚未接入完整法人5/10日、融資5日、主力/大戶、EPS近四季、產業強弱、重大事件與成本後風報比資料。",
+        "- Yahoo Finance歷史K線尚未納入本輪正式評分；技術10分暫留空，不以缺值當通過。",
+        *([f"- API錯誤：{e}" for e in errors] if errors else ["- 本次行情端點請求未回報錯誤。"]),
+        "", "## 股池行情初篩清單", "",
+        "|代碼|名稱|收盤|成交金額(元)|初篩|總分|判定|",
+        "|---:|---|---:|---:|---|---:|---|"
     ]
-    for _, row in quotes.head(20).iterrows():
+    for _, row in quotes.iterrows():
         def fmt(v):
             return "" if pd.isna(v) else str(v)
-        summary.append(
-            f"|{row.get('market','')}|{row.get('code','')}|{row.get('name','')}|"
-            f"{fmt(row.get('close'))}|{fmt(row.get('trade_value'))}|{row.get('data_status','')}|"
+        lines.append(
+            f"|{row['code']}|{row['name']}|{fmt(row.get('close'))}|"
+            f"{fmt(row.get('trade_value'))}|{'通過' if row['basic_filter_pass'] else '未通過/缺資料'}||{row['decision']}|"
         )
-    (REPORT_DIR / "latest_report.md").write_text("\\n".join(summary) + "\\n", encoding="utf-8")
+    (REPORT_DIR / "latest_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     coverage = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
-        "quote_rows": int(len(quotes)),
-        "basic_filter_pass": int(eligible.sum()),
+        "stock_pool_rows": int(len(pool)),
+        "stock_pool_unique_codes": int(pool["code"].nunique()),
+        "quote_rows": quote_count,
+        "basic_filter_pass": basic_count,
         "formal_pv2_pass": 0,
         "formal_pv2_enabled": False,
+        "score_weights": {"market_sector": 15, "fundamentals_drop_reason": 15, "chips": 20, "price_volume": 25, "technical": 10, "risk_reward_execution": 15},
+        "missing_modules": ["institutional_5d_10d", "margin_5d", "major_holders", "eps_4q", "fundamental_drop_reason", "sector_strength", "event_calendar", "resistance_stop_cost_adjusted_rr"],
         "errors": errors,
-        "note": "178-stock pool and complete P v2.0 scoring are not yet wired; no formal picks are emitted."
+        "note": "178-stock pool is wired. Full P v2.0 scores remain disabled until missing evidence modules are implemented and validated."
     }
     (REPORT_DIR / "coverage.json").write_text(json.dumps(coverage, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(coverage, ensure_ascii=False))
     return coverage
-
 
 if __name__ == "__main__":
     build_report()
