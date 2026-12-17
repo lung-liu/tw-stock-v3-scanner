@@ -194,3 +194,83 @@ def add_technical_signals(frame):
     )
 
     return frame
+
+
+def build_report():
+    """Run a conservative market snapshot scan and write auditable reports."""
+    errors = []
+    frames = []
+    for label, loader in (("TWSE", fetch_twse_quotes), ("TPEx", fetch_tpex_quotes)):
+        try:
+            data = loader()
+            if not data.empty:
+                frames.append(data)
+        except Exception as exc:
+            errors.append(f"{label}: {type(exc).__name__}: {exc}")
+
+    if not frames:
+        raise RuntimeError("Both exchange quote sources failed: " + " | ".join(errors))
+
+    quotes = pd.concat(frames, ignore_index=True)
+    quotes["code"] = quotes["code"].astype(str).str.zfill(4)
+    quotes["close"] = pd.to_numeric(quotes["close"], errors="coerce")
+    quotes["trade_value"] = pd.to_numeric(quotes["trade_value"], errors="coerce")
+    quotes["volume"] = pd.to_numeric(quotes["volume"], errors="coerce")
+    quotes["data_status"] = "資料不足：尚未整合178檔股池及P v2.0完整籌碼資料"
+    quotes["score"] = np.nan
+    quotes["decision"] = "不列入正式候選"
+
+    # Only label basic quote eligibility; never represent this as the user's full score.
+    eligible = (
+        quotes["close"].between(MIN_PRICE, MAX_PRICE)
+        & (quotes["trade_value"] >= MIN_TRADE_VALUE)
+    )
+    quotes.loc[eligible, "data_status"] = "僅通過價格與成交金額初篩；非P v2.0合格"
+    quotes = quotes.sort_values(["trade_value"], ascending=False, na_position="last")
+
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    csv_path = REPORT_DIR / "market_snapshot.csv"
+    quotes.to_csv(csv_path, index=False, encoding="utf-8-sig")
+
+    summary = [
+        "# 台股市場快照掃描報告",
+        "",
+        f"- 執行時間：{datetime.now().isoformat(timespec='seconds')}",
+        f"- 成功取得行情筆數：{len(quotes)}",
+        f"- 價格及成交金額初篩筆數：{int(eligible.sum())}",
+        "- 正式P v2.0候選：0（股池及完整籌碼評分尚未整合，禁止誤報）",
+        "- 本報告不是買進建議。",
+        "",
+        "## 資料來源狀態",
+        *([f"- 錯誤：{e}" for e in errors] if errors else ["- TWSE/TPEx 行情端點均回應成功。"]),
+        "",
+        "## 前20筆成交金額快照",
+        "",
+        "|市場|代碼|名稱|收盤|成交金額|資料狀態|",
+        "|---|---:|---|---:|---:|---|",
+    ]
+    for _, row in quotes.head(20).iterrows():
+        def fmt(v):
+            return "" if pd.isna(v) else str(v)
+        summary.append(
+            f"|{row.get('market','')}|{row.get('code','')}|{row.get('name','')}|"
+            f"{fmt(row.get('close'))}|{fmt(row.get('trade_value'))}|{row.get('data_status','')}|"
+        )
+    (REPORT_DIR / "latest_report.md").write_text("\\n".join(summary) + "\\n", encoding="utf-8")
+    coverage = {
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "quote_rows": int(len(quotes)),
+        "basic_filter_pass": int(eligible.sum()),
+        "formal_pv2_pass": 0,
+        "formal_pv2_enabled": False,
+        "errors": errors,
+        "note": "178-stock pool and complete P v2.0 scoring are not yet wired; no formal picks are emitted."
+    }
+    (REPORT_DIR / "coverage.json").write_text(json.dumps(coverage, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(coverage, ensure_ascii=False))
+    return coverage
+
+
+if __name__ == "__main__":
+    build_report()
