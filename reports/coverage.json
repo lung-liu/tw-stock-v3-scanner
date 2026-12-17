@@ -1,13 +1,9 @@
 {
-  "run_time_taipei": "2026-12-08T19:39:55.892955+08:00",
-  "universe_listed": 1098,
-  "universe_otc": 900,
-  "universe_total": 1998,
-  "joined_quote_rows": 1956,
-  "quote_coverage_pct": 97.9,
-  "first_screen_rows": 26,
-  "technical_history_rows": 26,
-  "strict_pass_rows": 0,
-  "strict_pass_reason": "目前 EPS 四季、法人5/10日、融資5日及零股量未全部完成來源核對；不把缺值當通過。",
-  "api_errors": []
+  "generated_at": "2026-12-17T22:59:14",
+  "quote_rows": 1995,
+  "basic_filter_pass": 151,
+  "formal_pv2_pass": 0,
+  "formal_pv2_enabled": false,
+  "errors": [],
+  "note": "178-stock pool and complete P v2.0 scoring are not yet wired; no formal picks are emitted."
 }
