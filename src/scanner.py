@@ -23,7 +23,7 @@ HEADERS = {"User-Agent": "Mozilla/5.0"}
 MAX_CANDIDATES = 3
 MIN_PRICE = 10.0
 MAX_PRICE = 200.0
-MIN_TRADE_VALUE = 300000000
+MIN_TRADE_VALUE = 30000000
 MAX_SINGLE_LOSS = 4000
 
 
@@ -233,8 +233,9 @@ def build_report():
     quotes["name"] = quotes["name"].fillna(quotes["name_pool"])
     quotes["quote_available"] = quotes["close"].notna()
     quotes["price_range_ok"] = quotes["close"].between(MIN_PRICE, MAX_PRICE)
-    quotes["liquidity_ok"] = quotes["trade_value"] >= 30000000
-    quotes["basic_filter_pass"] = quotes["quote_available"] & quotes["price_range_ok"] & quotes["liquidity_ok"]
+    # This is a one-day turnover proxy only; it is NOT the required 5-day average.
+    quotes["single_day_trade_value_ok"] = quotes["trade_value"] >= MIN_TRADE_VALUE
+    quotes["basic_filter_pass"] = quotes["quote_available"] & quotes["price_range_ok"] & quotes["single_day_trade_value_ok"]
 
     # P v2.0 weights are recorded explicitly. Scores requiring verified fundamentals,
     # institutional/margin data, market/sector context and execution levels remain NA.
@@ -275,10 +276,10 @@ def build_report():
         f"- 執行時間：{datetime.now().isoformat(timespec='seconds')}",
         f"- 股池筆數：{len(pool)}；唯一代碼：{pool['code'].nunique()}",
         f"- 成功取得報價：{quote_count}/178",
-        f"- 通過價格10–200元及5日成交金額門檻初篩：{basic_count}",
+        f"- 通過價格10–200元及單日成交金額至少3,000萬元初篩：{basic_count}",
         "- P v2.0正式評分：暫不產生總分/買進名單；缺少的籌碼、基本面及風報比資料不以猜測補值。",
         "- P v2.0權重：市場/產業15、基本面與下跌原因15、籌碼20、價量25、技術10、風險報酬與執行15。",
-        "- 流動性門檻採5日均成交金額至少3,000萬元；目前此版本只取得單日成交金額，故只作初篩參考，不視為正式通過。",
+        "- 注意：本次初篩只檢查最近交易日單日成交金額至少3,000萬元；尚未計算5日平均成交金額，不能視為P v2.0流動性正式通過。",
         "- 不輸出買進指令；正式合格數目前為0（資料尚未齊備）。", "",
         "## 資料來源與限制",
         "- 即時/最近交易日快照：TWSE OpenAPI、TPEx OpenAPI。",
@@ -303,12 +304,14 @@ def build_report():
         "stock_pool_unique_codes": int(pool["code"].nunique()),
         "quote_rows": quote_count,
         "basic_filter_pass": basic_count,
+        "single_day_trade_value_threshold": MIN_TRADE_VALUE,
+        "five_day_average_trade_value_verified": False,
         "formal_pv2_pass": 0,
         "formal_pv2_enabled": False,
         "score_weights": {"market_sector": 15, "fundamentals_drop_reason": 15, "chips": 20, "price_volume": 25, "technical": 10, "risk_reward_execution": 15},
         "missing_modules": ["institutional_5d_10d", "margin_5d", "major_holders", "eps_4q", "fundamental_drop_reason", "sector_strength", "event_calendar", "resistance_stop_cost_adjusted_rr"],
         "errors": errors,
-        "note": "178-stock pool is wired. Full P v2.0 scores remain disabled until missing evidence modules are implemented and validated."
+        "note": "178-stock pool is wired. Basic liquidity screen uses single-day turnover only; 5-day average is not verified. Full P v2.0 scores remain disabled until missing evidence modules are implemented and validated."
     }
     (REPORT_DIR / "coverage.json").write_text(json.dumps(coverage, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(coverage, ensure_ascii=False))
