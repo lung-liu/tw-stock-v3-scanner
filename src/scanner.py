@@ -116,7 +116,7 @@ def fetch_history(symbol):
     high = quote.get("high", [])
     low = quote.get("low", [])
     volume = quote.get("volume", [])
-        rows = []
+    rows = []
     for i, timestamp in enumerate(timestamps):
         if i >= len(close) or close[i] is None:
             continue
