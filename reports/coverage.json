@@ -1,5 +1,9 @@
 {
-  "generated_at": "2026-12-18T04:26:02",
+  "generated_at": "2026-12-18T04:27:34",
+  "latest_quote_date": "2026-12-16",
+  "quote_dates": [
+    "2026-12-16"
+  ],
   "stock_pool_rows": 178,
   "stock_pool_unique_codes": 178,
   "quote_rows": 178,
