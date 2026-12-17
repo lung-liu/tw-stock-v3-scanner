@@ -1,9 +1,29 @@
 {
-  "generated_at": "2026-12-17T22:59:14",
-  "quote_rows": 1995,
-  "basic_filter_pass": 151,
+  "generated_at": "2026-12-18T04:24:51",
+  "stock_pool_rows": 178,
+  "stock_pool_unique_codes": 178,
+  "quote_rows": 178,
+  "basic_filter_pass": 168,
   "formal_pv2_pass": 0,
   "formal_pv2_enabled": false,
+  "score_weights": {
+    "market_sector": 15,
+    "fundamentals_drop_reason": 15,
+    "chips": 20,
+    "price_volume": 25,
+    "technical": 10,
+    "risk_reward_execution": 15
+  },
+  "missing_modules": [
+    "institutional_5d_10d",
+    "margin_5d",
+    "major_holders",
+    "eps_4q",
+    "fundamental_drop_reason",
+    "sector_strength",
+    "event_calendar",
+    "resistance_stop_cost_adjusted_rr"
+  ],
   "errors": [],
-  "note": "178-stock pool and complete P v2.0 scoring are not yet wired; no formal picks are emitted."
+  "note": "178-stock pool is wired. Full P v2.0 scores remain disabled until missing evidence modules are implemented and validated."
 }
