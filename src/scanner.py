@@ -54,6 +54,18 @@ def norm_code(value):
         return ""
     return str(value).strip()
 
+def format_market_date(value):
+    """Normalize TWSE/TPEx ROC or Gregorian date strings for report transparency."""
+    if value is None or pd.isna(value):
+        return ""
+    raw = re.sub(r"\\D", "", str(value))
+    if len(raw) == 7:  # ROC yyyMMdd
+        year = int(raw[:3]) + 1911
+        return f"{year:04d}-{raw[3:5]}-{raw[5:7]}"
+    if len(raw) == 8:  # Gregorian yyyyMMdd
+        return f"{raw[:4]}-{raw[4:6]}-{raw[6:8]}"
+    return str(value).strip()
+
 
 def fetch_twse_quotes():
     raw = get_json(TWSE_BASE + "/exchangeReport/STOCK_DAY_ALL")
@@ -271,9 +283,13 @@ def build_report():
 
     quote_count = int(quotes["quote_available"].sum())
     basic_count = int(quotes["basic_filter_pass"].sum())
+    quote_dates = sorted({format_market_date(v) for v in quotes.loc[quotes["quote_available"], "date"] if format_market_date(v)})
+    latest_quote_date = quote_dates[-1] if quote_dates else "無可用日期"
     lines = [
         "# 台股178檔股池掃描報告（P v2.0資料接線版）", "",
-        f"- 執行時間：{datetime.now().isoformat(timespec='seconds')}",
+        f"- 報告產生時間：{datetime.now().isoformat(timespec='seconds')}",
+        f"- 行情資料日期：{latest_quote_date}",
+        f"- 報價日期分布：{', '.join(quote_dates) if quote_dates else '無'}",
         f"- 股池筆數：{len(pool)}；唯一代碼：{pool['code'].nunique()}",
         f"- 成功取得報價：{quote_count}/178",
         f"- 通過價格10–200元及單日成交金額至少3,000萬元初篩：{basic_count}",
@@ -300,6 +316,8 @@ def build_report():
     (REPORT_DIR / "latest_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     coverage = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "latest_quote_date": latest_quote_date,
+        "quote_dates": quote_dates,
         "stock_pool_rows": int(len(pool)),
         "stock_pool_unique_codes": int(pool["code"].nunique()),
         "quote_rows": quote_count,
