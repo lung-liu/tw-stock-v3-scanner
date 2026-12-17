@@ -1,6 +1,8 @@
 name: 台股 V4.0 每日掃描
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "45 10 * * 1-5"
   workflow_dispatch:
