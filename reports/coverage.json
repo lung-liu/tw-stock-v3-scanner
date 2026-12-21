@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-18T19:19:02",
-  "latest_quote_date": "2026-12-17",
+  "generated_at": "2026-12-21T19:30:50",
+  "latest_quote_date": "2026-12-18",
   "quote_dates": [
-    "2026-12-17"
+    "2026-12-18"
   ],
   "stock_pool_rows": 178,
   "stock_pool_unique_codes": 178,
   "quote_rows": 178,
-  "basic_filter_pass": 156,
+  "basic_filter_pass": 161,
   "single_day_trade_value_threshold": 30000000,
   "five_day_average_trade_value_verified": false,
   "formal_pv2_pass": 0,
@@ -30,6 +30,8 @@
     "event_calendar",
     "resistance_stop_cost_adjusted_rr"
   ],
-  "errors": [],
+  "errors": [
+    "TPEx: RuntimeError: Request failed: https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes | HTTPSConnectionPool(host='www.tpex.org.tw', port=443): Read timed out."
+  ],
   "note": "178-stock pool is wired. Basic liquidity screen uses single-day turnover only; 5-day average is not verified. Full P v2.0 scores remain disabled until missing evidence modules are implemented and validated."
 }
