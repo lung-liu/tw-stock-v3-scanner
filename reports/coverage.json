@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-31T19:28:11",
-  "latest_quote_date": "2026-12-30",
+  "generated_at": "2027-01-01T19:26:38",
+  "latest_quote_date": "2026-12-31",
   "quote_dates": [
-    "2026-12-30"
+    "2026-12-31"
   ],
   "stock_pool_rows": 178,
   "stock_pool_unique_codes": 178,
   "quote_rows": 178,
-  "basic_filter_pass": 142,
+  "basic_filter_pass": 147,
   "single_day_trade_value_threshold": 30000000,
   "five_day_average_trade_value_verified": false,
   "formal_pv2_pass": 0,
